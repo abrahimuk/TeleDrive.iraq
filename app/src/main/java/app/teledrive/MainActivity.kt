@@ -376,6 +376,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33)
             requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
         handleShareIntent(intent)
+        UpdateChecker.check(this)
     }
 
     override fun onNewIntent(intent: Intent) {
