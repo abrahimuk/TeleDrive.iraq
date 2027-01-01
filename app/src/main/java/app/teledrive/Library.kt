@@ -84,17 +84,34 @@ object Library {
     // تجمع أجزاء الملف الواحد؛ تستدعى من خيط خلفي
     fun list(): List<Item> {
         Tg.awaitReady()
+        if (Tg.chatId == 0L) return emptyList()
         val all = mutableListOf<TdApi.Message>()
         var from = 0L
-        do {
-            val page = Tg.call(TdApi.SearchChatMessages(Tg.chatId, null, Tg.TAG, null, from, 0, 100, null))
-                as TdApi.FoundChatMessages
-            all += page.messages.filter { it.content is TdApi.MessageDocument }
-            from = page.nextFromMessageId
-        } while (from != 0L)
-        fun words(m: TdApi.Message) = (m.content as TdApi.MessageDocument).caption.text.split(" ")
-        return all.groupBy { words(it).getOrNull(1) ?: it.id.toString() }.values.mapNotNull { g ->
-            if (g.size != (words(g[0]).getOrNull(3)?.toIntOrNull() ?: 1)) return@mapNotNull null
+        var loops = 0
+        // GetChatHistory يقرأ كل رسائل القناة فوراً ومضمون حتى لو لم تُفهرس في بحث تيليغرام
+        while (loops < 30) {
+            val page = Tg.call(TdApi.GetChatHistory(Tg.chatId, from, 0, 100, false)) as TdApi.Messages
+            val msgs = page.messages
+            if (msgs.isEmpty()) break
+            for (m in msgs) {
+                if (m.content is TdApi.MessageDocument) all += m
+            }
+            val nextFrom = msgs.last().id
+            if (nextFrom == from) break
+            from = nextFrom
+            loops++
+        }
+        fun words(m: TdApi.Message): List<String> {
+            val t = (m.content as TdApi.MessageDocument).caption.text.trim()
+            return if (t.startsWith(Tg.TAG)) t.split(Regex("\\s+")) else emptyList()
+        }
+        return all.groupBy {
+            val w = words(it)
+            w.getOrNull(1) ?: "single_${it.id}"
+        }.values.mapNotNull { g ->
+            val w0 = words(g[0])
+            val expected = w0.getOrNull(3)?.toIntOrNull() ?: 1
+            if (w0.isNotEmpty() && g.size != expected) return@mapNotNull null
             val sorted = g.sortedBy { words(it).getOrNull(2)?.toIntOrNull() ?: 1 }
             val docs = sorted.map { (it.content as TdApi.MessageDocument).document }
             val name = if (docs.size > 1) docs[0].fileName.substringBeforeLast(".part") else docs[0].fileName

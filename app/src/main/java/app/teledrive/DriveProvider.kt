@@ -103,16 +103,28 @@ class DriveProvider : DocumentsProvider() {
                 Tg.awaitReady()
                 if (Tg.chatId != 0L) {
                     var from = 0L
+                    var loops = 0
                     val all = mutableListOf<TdApi.Message>()
-                    do {
-                        val page = Tg.call(TdApi.SearchChatMessages(Tg.chatId, null, Tg.TAG, null, from, 0, 100, null))
-                            as TdApi.FoundChatMessages
-                        all += page.messages.filter { it.content is TdApi.MessageDocument }
-                        from = page.nextFromMessageId
-                    } while (from != 0L)
-                    all.groupBy { caption(it).getOrNull(1) ?: it.id.toString() }.values.forEach { g ->
-                        val count = caption(g[0]).getOrNull(3)?.toIntOrNull() ?: 1
-                        if (g.size == count) file(g.sortedBy { caption(it).getOrNull(2)?.toIntOrNull() ?: 1 })
+                    while (loops < 30) {
+                        val page = Tg.call(TdApi.GetChatHistory(Tg.chatId, from, 0, 100, false)) as TdApi.Messages
+                        val msgs = page.messages
+                        if (msgs.isEmpty()) break
+                        all += msgs.filter { it.content is TdApi.MessageDocument }
+                        val nextFrom = msgs.last().id
+                        if (nextFrom == from) break
+                        from = nextFrom
+                        loops++
+                    }
+                    all.groupBy {
+                        val c = caption(it)
+                        if (c.firstOrNull() == Tg.TAG) c.getOrNull(1) ?: it.id.toString() else "single_${it.id}"
+                    }.values.forEach { g ->
+                        val c0 = caption(g[0])
+                        val count = if (c0.firstOrNull() == Tg.TAG) c0.getOrNull(3)?.toIntOrNull() ?: 1 else 1
+                        if (g.size == count) file(g.sortedBy {
+                            val ci = caption(it)
+                            if (ci.firstOrNull() == Tg.TAG) ci.getOrNull(2)?.toIntOrNull() ?: 1 else 1
+                        })
                     }
                 }
             } catch (_: Exception) {
