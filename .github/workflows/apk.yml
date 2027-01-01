@@ -1,14 +1,47 @@
-name: APK
-on: [push, workflow_dispatch]
+name: APK Release
+on:
+  push:
+    branches: [ main ]
+    tags: [ "v*" ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "رقم الإصدار (مثل v1.0.0)"
+        required: false
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
+        with:
+          distribution: temurin
+          java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: 8.10.2 }
+        with:
+          gradle-version: 8.10.2
       - run: gradle assembleDebug
+      - name: تجهيز اسم ملف APK
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          if [ "$TAG" = "main" ]; then TAG="latest"; fi
+          cp app/build/outputs/apk/debug/app-debug.apk "TeleDrive-${TAG}.apk"
+          echo "APK_NAME=TeleDrive-${TAG}.apk" >> $GITHUB_ENV
+          echo "REL_TAG=${TAG}" >> $GITHUB_ENV
       - uses: actions/upload-artifact@v4
-        with: { name: TeleDrive-apk, path: app/build/outputs/apk/debug/*.apk }
+        with:
+          name: TeleDrive-apk
+          path: ${{ env.APK_NAME }}
+      - name: نشر تلقائي في Releases
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.REL_TAG }}
+          name: Tele Drive ${{ env.REL_TAG }}
+          files: ${{ env.APK_NAME }}
+          generate_release_notes: true
