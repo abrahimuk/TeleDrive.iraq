@@ -32,6 +32,8 @@ object Tg {
 
     @Synchronized fun start(c: Context) {
         app = c.applicationContext
+        val savedId = prefs().getLong("chat", 0)
+        if (savedId != 0L && chatId == 0L) chatId = savedId
         if (client == null) create()
     }
     private fun create() {
@@ -56,38 +58,78 @@ object Tg {
         send(TdApi.SetTdlibParameters(false, File(app.filesDir, "td").path,
             File(app.filesDir, "tdfiles").path, ByteArray(0), true, true, true, false,
             id, hash, "ar", Build.MODEL, Build.VERSION.RELEASE, "0.1"))
+        ProxyManager.load(app)?.let { cfg ->
+            send(TdApi.AddProxy(cfg.server, cfg.port, true, cfg.toTdType()))
+        }
     }
     private fun prefs() = app.getSharedPreferences("dest", Context.MODE_PRIVATE)
     private fun restore() {
         val id = prefs().getLong("chat", 0)
-        if (id != 0L) client?.send(TdApi.GetChat(id)) { if (it is TdApi.Chat) use(it.id) else clearDestination() }
+        if (id != 0L) {
+            chatId = id
+            ready.countDown()
+            WebDavServer.start(app)
+            main.post { onChange() }
+            onFiles()
+            client?.send(TdApi.GetChat(id)) { r ->
+                if (r is TdApi.Chat) {
+                    chatId = r.id
+                    prefs().edit().putLong("chat", r.id).commit()
+                }
+            }
+        }
     }
-    private fun use(id: Long) {
+    private fun use(id: Long, kind: String = "") {
         chatId = id
-        prefs().edit().putLong("chat", id).apply()
+        val ed = prefs().edit().putLong("chat", id)
+        if (kind.isNotEmpty()) ed.putString("kind", kind)
+        ed.commit()
         ready.countDown()
+        WebDavServer.start(app)
         main.post { onChange() }
         onFiles()
     }
     fun clearDestination() {
         chatId = 0
-        prefs().edit().clear().apply()
+        prefs().edit().clear().commit()
         ready = CountDownLatch(1)
         main.post { onChange() }
         onFiles()
     }
-    // هذه الدوال تنتظر الرد، فلا تستدعى من الواجهة مباشرة
     private fun savedMessages(): Long {
         val me = call(TdApi.GetMe()) as TdApi.User
         return (call(TdApi.CreatePrivateChat(me.id, false)) as TdApi.Chat).id
     }
-    private fun channel(): Long {
-        val found = call(TdApi.SearchChatsOnServer("Tele Drive", 20)) as TdApi.Chats
-        for (id in found.chatIds) {
+    private fun isMyTeleDriveChannel(id: Long): Boolean {
+        return try {
             val chat = call(TdApi.GetChat(id)) as TdApi.Chat
-            val type = chat.type as? TdApi.ChatTypeSupergroup ?: continue
+            val type = chat.type as? TdApi.ChatTypeSupergroup ?: return false
             val group = call(TdApi.GetSupergroup(type.supergroupId)) as TdApi.Supergroup
-            if (chat.title == "Tele Drive" && type.isChannel && group.status is TdApi.ChatMemberStatusCreator) return id
+            chat.title == "Tele Drive" && type.isChannel && group.status is TdApi.ChatMemberStatusCreator
+        } catch (_: Exception) {
+            false
+        }
+    }
+    private fun channel(): Long {
+        val savedId = prefs().getLong("chat", 0)
+        if (savedId != 0L && prefs().getString("kind", "") == "channel" && isMyTeleDriveChannel(savedId)) {
+            return savedId
+        }
+        val candidateIds = linkedSetOf<Long>()
+        runCatching {
+            val local = call(TdApi.GetChats(TdApi.ChatListMain(), 100)) as TdApi.Chats
+            candidateIds.addAll(local.chatIds.toList())
+        }
+        runCatching {
+            val s1 = call(TdApi.SearchChats("Tele Drive", 50)) as TdApi.Chats
+            candidateIds.addAll(s1.chatIds.toList())
+        }
+        runCatching {
+            val s2 = call(TdApi.SearchChatsOnServer("Tele Drive", 50)) as TdApi.Chats
+            candidateIds.addAll(s2.chatIds.toList())
+        }
+        for (id in candidateIds) {
+            if (isMyTeleDriveChannel(id)) return id
         }
         return (call(TdApi.CreateNewSupergroupChat("Tele Drive", false, true, "ملفاتي", null, 0, false)) as TdApi.Chat).id
     }
@@ -101,7 +143,7 @@ object Tg {
     fun choose(kind: String, botName: String = "") {
         Thread {
             try {
-                use(when (kind) { "channel" -> channel(); "bot" -> bot(botName); else -> savedMessages() })
+                use(when (kind) { "channel" -> channel(); "bot" -> bot(botName); else -> savedMessages() }, kind)
             } catch (e: Exception) {
                 main.post { onError(e.message ?: "تعذر الاختيار") }
             }
@@ -121,7 +163,6 @@ object Tg {
     private var done = 0L
     private var percent = -1
 
-    // يرفع الملف على أجزاء، كل جزء ينتظر نجاحه قبل الذي يليه
     fun upload(file: File) {
         name = file.name; total = file.length(); done = 0; percent = -1
         val count = ((total + PART - 1) / PART).toInt()
