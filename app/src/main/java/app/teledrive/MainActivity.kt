@@ -80,7 +80,7 @@ class MainActivity : Activity() {
             typeface = Typeface.DEFAULT_BOLD
         })
         titleCol.addView(TextView(this).apply {
-            text = I18n.t(this, "tagline")
+            text = I18n.t(this@MainActivity, "tagline")
             textSize = 13f
             setTextColor(0xFFE3F2FF.toInt())
         })
@@ -157,7 +157,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         storageRow.addView(TextView(this).apply {
-            text = I18n.t(this, "storage_title")
+            text = I18n.t(this@MainActivity, "storage_title")
             textSize = 15f
             setTextColor(BrandUi.NAVY)
             typeface = Typeface.DEFAULT_BOLD
@@ -166,7 +166,7 @@ class MainActivity : Activity() {
         storageCard.addView(storageRow)
         storageCard.addView(BrandUi.vSpace(this, 8))
         storageInfo = TextView(this).apply {
-            text = I18n.t(this, "storage_hint")
+            text = I18n.t(this@MainActivity, "storage_hint")
             textSize = 12.5f
             setTextColor(BrandUi.TEXT_MUTED)
         }
@@ -190,7 +190,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         linkHeader.addView(TextView(this).apply {
-            text = I18n.t(this, "link_title")
+            text = I18n.t(this@MainActivity, "link_title")
             textSize = 15f
             setTextColor(BrandUi.NAVY)
             typeface = Typeface.DEFAULT_BOLD
@@ -199,7 +199,7 @@ class MainActivity : Activity() {
         linkHeader.addView(webdavBadge)
         linkCard.addView(linkHeader)
         linkCard.addView(BrandUi.vSpace(this, 8))
-        linkCard.addView(BrandUi.secondaryButton(this, I18n.t(this, "link_btn")).apply {
+        linkCard.addView(BrandUi.secondaryButton(this, I18n.t(this@MainActivity, "link_btn")).apply {
             setOnClickListener { showConnectAppsDialog() }
         }, LinearLayout.LayoutParams(-1, -2))
         readyBox.addView(linkCard)
@@ -208,20 +208,20 @@ class MainActivity : Activity() {
                 // بطاقة الرفع الرئيسية
         val uploadCard = BrandUi.card(this, 20)
         uploadCard.addView(TextView(this).apply {
-            text = I18n.t(this, "upload_title")
+            text = I18n.t(this@MainActivity, "upload_title")
             textSize = 18f
             setTextColor(BrandUi.NAVY)
             typeface = Typeface.DEFAULT_BOLD
         })
         uploadCard.addView(BrandUi.vSpace(this, 4))
         uploadCard.addView(TextView(this).apply {
-            text = I18n.t(this, "upload_desc")
+            text = I18n.t(this@MainActivity, "upload_desc")
             textSize = 13f
             setTextColor(BrandUi.TEXT_MUTED)
             setLineSpacing(2f, 1.25f)
         })
         uploadCard.addView(BrandUi.vSpace(this, 16))
-        uploadCard.addView(BrandUi.primaryButton(this, I18n.t(this, "upload_btn")).apply {
+        uploadCard.addView(BrandUi.primaryButton(this, I18n.t(this@MainActivity, "upload_btn")).apply {
             setOnClickListener { pickFiles() }
         }, LinearLayout.LayoutParams(-1, -2))
         readyBox.addView(uploadCard)
@@ -241,14 +241,14 @@ class MainActivity : Activity() {
         })
         galleryCard.addView(BrandUi.vSpace(this, 6))
         galleryCard.addView(TextView(this).apply {
-            text = I18n.t(this, "gallery_title")
+            text = I18n.t(this@MainActivity, "gallery_title")
             textSize = 14f
             setTextColor(BrandUi.NAVY)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
         })
         galleryCard.addView(TextView(this).apply {
-            text = I18n.t(this, "gallery_sub")
+            text = I18n.t(this@MainActivity, "gallery_sub")
             textSize = 11f
             setTextColor(BrandUi.TEXT_MUTED)
             gravity = Gravity.CENTER
@@ -265,14 +265,14 @@ class MainActivity : Activity() {
         })
         destCard.addView(BrandUi.vSpace(this, 6))
         destCard.addView(TextView(this).apply {
-            text = I18n.t(this, "dest_title")
+            text = I18n.t(this@MainActivity, "dest_title")
             textSize = 14f
             setTextColor(BrandUi.NAVY)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
         })
         destCard.addView(TextView(this).apply {
-            text = I18n.t(this, "dest_sub")
+            text = I18n.t(this@MainActivity, "dest_sub")
             textSize = 11f
             setTextColor(BrandUi.TEXT_MUTED)
             gravity = Gravity.CENTER
@@ -292,14 +292,14 @@ class MainActivity : Activity() {
                 BrandUi.dp(this@MainActivity, 16), BrandUi.dp(this@MainActivity, 14))
         }
         tipCard.addView(TextView(this).apply {
-            text = I18n.t(this, "tip_title")
+            text = I18n.t(this@MainActivity, "tip_title")
             textSize = 14f
             setTextColor(BrandUi.NAVY)
             typeface = Typeface.DEFAULT_BOLD
         })
         tipCard.addView(BrandUi.vSpace(this, 4))
         tipCard.addView(TextView(this).apply {
-            text = I18n.t(this, "tip_desc")
+            text = I18n.t(this@MainActivity, "tip_desc")
             textSize = 12.5f
             setTextColor(BrandUi.TEXT_MUTED)
             setLineSpacing(2f, 1.25f)
@@ -317,7 +317,7 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, -2))
         body.addView(BrandUi.vSpace(this, 10))
 
-        body.addView(BrandUi.outlineButton(this, I18n.t(this, "api_btn")).apply {
+        body.addView(BrandUi.outlineButton(this, I18n.t(this@MainActivity, "api_btn")).apply {
             setOnClickListener { Tg.changeKeys() }
         }, LinearLayout.LayoutParams(-1, -2))
         body.addView(BrandUi.vSpace(this, 16))
@@ -329,12 +329,12 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         devHeader.addView(TextView(this).apply {
-            text = I18n.t(this, "dev_credit")
+            text = I18n.t(this@MainActivity, "dev_credit")
             textSize = 15f
             setTextColor(BrandUi.NAVY)
             typeface = Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        devHeader.addView(BrandUi.statusBadge(this, I18n.t(this, "dev_badge"), BrandUi.ICE, BrandUi.BLUE))
+        devHeader.addView(BrandUi.statusBadge(this, I18n.t(this@MainActivity, "dev_badge"), BrandUi.ICE, BrandUi.BLUE))
         devCard.addView(devHeader)
         devCard.addView(BrandUi.vSpace(this, 12))
 
@@ -546,7 +546,7 @@ class MainActivity : Activity() {
                 ProxyManager.disable(this)
                 Toast.makeText(this, "تم إيقاف البروكسي (اتصال مباشر)", Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton(I18n.t(this, "close"), null)
+            .setNegativeButton(I18n.t(this@MainActivity, "close"), null)
             .show()
     }
 
@@ -554,13 +554,13 @@ class MainActivity : Activity() {
         val names = I18n.LANGUAGES.map { it.nativeName }.toTypedArray()
         val currentIdx = I18n.LANGUAGES.indexOfFirst { it.code == I18n.currentCode(this) }.coerceAtLeast(0)
         AlertDialog.Builder(this)
-            .setTitle(I18n.t(this, "lang_title"))
+            .setTitle(I18n.t(this@MainActivity, "lang_title"))
             .setSingleChoiceItems(names, currentIdx) { dialog, which ->
                 I18n.setLang(this, I18n.LANGUAGES[which].code)
                 dialog.dismiss()
                 recreate()
             }
-            .setNegativeButton(I18n.t(this, "close"), null)
+            .setNegativeButton(I18n.t(this@MainActivity, "close"), null)
             .show()
     }
 
@@ -586,12 +586,12 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("الربط بتطبيقات أخرى")
             .setMessage(message)
-            .setPositiveButton(I18n.t(this, "copy_url")) { _, _ ->
+            .setPositiveButton(I18n.t(this@MainActivity, "copy_url")) { _, _ ->
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("Tele Drive WebDAV", WebDavServer.URL))
                 Toast.makeText(this, "تم نسخ الرابط: ${WebDavServer.URL}", Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton(I18n.t(this, "close"), null)
+            .setNegativeButton(I18n.t(this@MainActivity, "close"), null)
             .show()
     }
 
@@ -676,7 +676,7 @@ class MainActivity : Activity() {
                 step("أين تفضّل حفظ ملفاتك على تيليغرام؟", "@معرف_البوت (لخيار البوت فقط)", null)
                 listOf(saved, channel, bot).forEach { it.visibility = View.VISIBLE }
             } else {
-                setStatus(I18n.t(this, "connected"), BrandUi.SUCCESS_BG, BrandUi.SUCCESS_TEXT)
+                setStatus(I18n.t(this@MainActivity, "connected"), BrandUi.SUCCESS_BG, BrandUi.SUCCESS_TEXT)
                 formCard.visibility = View.GONE
                 readyBox.visibility = View.VISIBLE
                 WebDavServer.start(this)
@@ -684,7 +684,7 @@ class MainActivity : Activity() {
                 refreshStorageStats()
             }
             else -> {
-                setStatus(I18n.t(this, "connecting"), 0x2FFFFFFF, Color.WHITE)
+                setStatus(I18n.t(this@MainActivity, "connecting"), 0x2FFFFFFF, Color.WHITE)
                 step("جاري الاتصال بخوادم تيليغرام، انتظر لحظة...", null, null)
             }
         }

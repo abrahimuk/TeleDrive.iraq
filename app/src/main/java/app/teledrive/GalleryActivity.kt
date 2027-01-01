@@ -63,7 +63,7 @@ class GalleryActivity : Activity() {
         header.addView(BrandUi.hSpace(this, 12))
         val titleCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         titleCol.addView(TextView(this).apply {
-            text = I18n.t(this, "gallery_title")
+            text = I18n.t(this@GalleryActivity, "gallery_title")
             textSize = 20f
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
@@ -111,7 +111,7 @@ class GalleryActivity : Activity() {
                 BrandUi.dp(this@GalleryActivity, 14), BrandUi.dp(this@GalleryActivity, 6)
             )
             addView(TextView(this@GalleryActivity).apply {
-                text = I18n.t(this, "sort_by")
+                text = I18n.t(this@GalleryActivity, "sort_by")
                 textSize = 13f
                 setTextColor(BrandUi.TEXT_MUTED)
             })
