@@ -311,6 +311,12 @@ class MainActivity : Activity() {
         body.addView(BrandUi.vSpace(this, 16))
 
         // زر تغيير مفاتيح API أسفل الشاشة
+        // زر مساعد الذكاء الاصطناعي (Gemini API)
+        body.addView(BrandUi.secondaryButton(this, "✨  مساعد الذكاء الاصطناعي (Gemini API)").apply {
+            setOnClickListener { AiDialogs.showHub(this@MainActivity, { emptyList() }) }
+        }, LinearLayout.LayoutParams(-1, -2))
+        body.addView(BrandUi.vSpace(this, 10))
+
         // زر البروكسي لتجاوز حظر تيليغرام (متاح قبل وبعد تسجيل الدخول)
         body.addView(BrandUi.secondaryButton(this, "🛡  إعدادات البروكسي (لتجاوز حظر تيليغرام)").apply {
             setOnClickListener { showProxyDialog() }

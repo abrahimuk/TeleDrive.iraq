@@ -1,6 +1,7 @@
 package app.teledrive
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -17,13 +18,20 @@ class GalleryActivity : Activity() {
     private val categories = Item.ALL_CATEGORIES
     private val sorts = listOf("الأحدث", "الأقدم", "الاسم", "الحجم", "النوع")
     private var selectedCategory = "الكل"
+    private var currentFolderId = ""
     private var all = listOf<Item>()
-    private var shown = listOf<Item>()
+    private var shownEntries = listOf<Entry>()
     private lateinit var grid: GridView
     private lateinit var emptyView: TextView
     private lateinit var chipsBar: LinearLayout
     private lateinit var sort: Spinner
     private lateinit var countLabel: TextView
+    private lateinit var pathLabel: TextView
+
+    private sealed class Entry {
+        data class FolderEntry(val folder: Folder) : Entry()
+        data class FileEntry(val item: Item) : Entry()
+    }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -42,8 +50,8 @@ class GalleryActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             background = BrandUi.headerDrawable(this@GalleryActivity)
             setPadding(
-                BrandUi.dp(this@GalleryActivity, 16), BrandUi.dp(this@GalleryActivity, 22),
-                BrandUi.dp(this@GalleryActivity, 16), BrandUi.dp(this@GalleryActivity, 18)
+                BrandUi.dp(this@GalleryActivity, 14), BrandUi.dp(this@GalleryActivity, 20),
+                BrandUi.dp(this@GalleryActivity, 14), BrandUi.dp(this@GalleryActivity, 16)
             )
         }
         val backBtn = TextView(this).apply {
@@ -57,31 +65,100 @@ class GalleryActivity : Activity() {
                 BrandUi.dp(this@GalleryActivity, 12), BrandUi.dp(this@GalleryActivity, 6),
                 BrandUi.dp(this@GalleryActivity, 12), BrandUi.dp(this@GalleryActivity, 6)
             )
-            setOnClickListener { finish() }
+            setOnClickListener { navigateUpOrFinish() }
         }
         header.addView(backBtn)
-        header.addView(BrandUi.hSpace(this, 12))
+        header.addView(BrandUi.hSpace(this, 10))
         val titleCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         titleCol.addView(TextView(this).apply {
             text = I18n.t(this@GalleryActivity, "gallery_title")
-            textSize = 20f
+            textSize = 19f
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
         })
         countLabel = TextView(this).apply {
             text = "جاري التحميل..."
-            textSize = 12f
+            textSize = 11.5f
             setTextColor(0xFFE3F2FF.toInt())
         }
         titleCol.addView(countLabel)
         header.addView(titleCol, LinearLayout.LayoutParams(0, -2, 1f))
+
+        // زر إنشاء مجلد جديد
+        val newFolderBtn = TextView(this).apply {
+            text = "📁+"
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = BrandUi.roundedCard(this@GalleryActivity, 0x2EFFFFFF, 12)
+            setPadding(
+                BrandUi.dp(this@GalleryActivity, 10), BrandUi.dp(this@GalleryActivity, 6),
+                BrandUi.dp(this@GalleryActivity, 10), BrandUi.dp(this@GalleryActivity, 6)
+            )
+            setOnClickListener { showCreateFolderDialog(currentFolderId) }
+        }
+        header.addView(newFolderBtn)
+        header.addView(BrandUi.hSpace(this, 6))
+
+        // زر الذكاء الاصطناعي Gemini
+        val aiBtn = TextView(this).apply {
+            text = "✨"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = BrandUi.roundedCard(this@GalleryActivity, 0x2EFFFFFF, 12)
+            setPadding(
+                BrandUi.dp(this@GalleryActivity, 10), BrandUi.dp(this@GalleryActivity, 6),
+                BrandUi.dp(this@GalleryActivity, 10), BrandUi.dp(this@GalleryActivity, 6)
+            )
+            setOnClickListener {
+                AiDialogs.showHub(this@GalleryActivity, { all }) {
+                    renderChips()
+                    refresh()
+                }
+            }
+        }
+        header.addView(aiBtn)
         root.addView(header)
+
+        // ====== شريط مسار المجلدات (Breadcrumb) ======
+        val pathBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(BrandUi.ICE)
+            setPadding(
+                BrandUi.dp(this@GalleryActivity, 14), BrandUi.dp(this@GalleryActivity, 8),
+                BrandUi.dp(this@GalleryActivity, 14), BrandUi.dp(this@GalleryActivity, 8)
+            )
+        }
+        pathLabel = TextView(this).apply {
+            text = "📂 الرئيسية"
+            textSize = 13f
+            setTextColor(BrandUi.NAVY)
+            typeface = Typeface.DEFAULT_BOLD
+            setOnClickListener {
+                if (currentFolderId.isNotEmpty()) {
+                    currentFolderId = ""
+                    refresh()
+                }
+            }
+        }
+        pathBar.addView(pathLabel, LinearLayout.LayoutParams(0, -2, 1f))
+        val addSubBtn = TextView(this).apply {
+            text = "+ مجلد هنا"
+            textSize = 12f
+            setTextColor(BrandUi.BLUE)
+            typeface = Typeface.DEFAULT_BOLD
+            setOnClickListener { showCreateFolderDialog(currentFolderId) }
+        }
+        pathBar.addView(addSubBtn)
+        root.addView(pathBar)
 
         // ====== شريط التصنيفات الأفقي القابل للتمرير مع عدّاد لكل نوع ======
         val hScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             setPadding(
-                BrandUi.dp(this@GalleryActivity, 12), BrandUi.dp(this@GalleryActivity, 12),
+                BrandUi.dp(this@GalleryActivity, 12), BrandUi.dp(this@GalleryActivity, 10),
                 BrandUi.dp(this@GalleryActivity, 12), BrandUi.dp(this@GalleryActivity, 4)
             )
             clipToPadding = false
@@ -122,7 +199,7 @@ class GalleryActivity : Activity() {
 
         emptyView = TextView(this).apply {
             text = "جاري تحميل ملفاتك من تيليغرام..."
-            textSize = 15f
+            textSize = 14.5f
             setTextColor(BrandUi.TEXT_MUTED)
             gravity = Gravity.CENTER
             setPadding(
@@ -140,7 +217,22 @@ class GalleryActivity : Activity() {
                 BrandUi.dp(this@GalleryActivity, 12), BrandUi.dp(this@GalleryActivity, 6),
                 BrandUi.dp(this@GalleryActivity, 12), BrandUi.dp(this@GalleryActivity, 20)
             )
-            setOnItemClickListener { _, _, i, _ -> open(shown[i]) }
+            setOnItemClickListener { _, _, i, _ ->
+                when (val entry = shownEntries[i]) {
+                    is Entry.FolderEntry -> {
+                        currentFolderId = entry.folder.id
+                        refresh()
+                    }
+                    is Entry.FileEntry -> open(entry.item)
+                }
+            }
+            setOnItemLongClickListener { _, _, i, _ ->
+                when (val entry = shownEntries[i]) {
+                    is Entry.FolderEntry -> showFolderMenu(entry.folder)
+                    is Entry.FileEntry -> showFileMenu(entry.item)
+                }
+                true
+            }
         }
         root.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
@@ -165,6 +257,21 @@ class GalleryActivity : Activity() {
                 }
             }
         }.start()
+    }
+
+    private fun navigateUpOrFinish() {
+        if (currentFolderId.isNotEmpty()) {
+            val cur = FolderStore.getFolder(this, currentFolderId)
+            currentFolderId = cur?.parentId ?: ""
+            refresh()
+        } else {
+            finish()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        navigateUpOrFinish()
     }
 
     private fun countFor(cat: String): Int = when (cat) {
@@ -207,92 +314,300 @@ class GalleryActivity : Activity() {
 
     private fun refresh() {
         if (!::grid.isInitialized || !::sort.isInitialized) return
-        val list = all.filter {
-            selectedCategory == "الكل" ||
-                it.category == selectedCategory ||
-                (selectedCategory == "الاستوديو" && it.category in listOf("الصور", "الفيديو"))
+        pathLabel.text = "📂 " + FolderStore.pathString(this, currentFolderId)
+
+        val folderMode = selectedCategory == "الكل"
+        val childFolders = if (folderMode) {
+            FolderStore.listChildren(this, currentFolderId).map { Entry.FolderEntry(it) }
+        } else emptyList()
+
+        val filteredFiles = all.filter { item ->
+            val catOk = selectedCategory == "الكل" ||
+                item.category == selectedCategory ||
+                (selectedCategory == "الاستوديو" && item.category in listOf("الصور", "الفيديو"))
+            val folderOk = !folderMode || FolderStore.folderOf(this, item.id) == currentFolderId
+            catOk && folderOk
         }
-        shown = when (sort.selectedItemPosition) {
-            1 -> list.sortedBy { it.date }
-            2 -> list.sortedBy { it.name.lowercase() }
-            3 -> list.sortedByDescending { it.size }
-            4 -> list.sortedWith(compareBy({ it.category }, { it.name.lowercase() }))
-            else -> list.sortedByDescending { it.date }
+
+        val sortedFiles = when (sort.selectedItemPosition) {
+            1 -> filteredFiles.sortedBy { it.date }
+            2 -> filteredFiles.sortedBy { it.name.lowercase() }
+            3 -> filteredFiles.sortedByDescending { it.size }
+            4 -> filteredFiles.sortedWith(compareBy({ it.category }, { it.name.lowercase() }))
+            else -> filteredFiles.sortedByDescending { it.date }
+        }.map { Entry.FileEntry(it) }
+
+        shownEntries = childFolders + sortedFiles
+        countLabel.text = if (folderMode) {
+            "${childFolders.size} مجلد  •  ${sortedFiles.size} ملف"
+        } else {
+            "$selectedCategory: ${sortedFiles.size} ملف"
         }
-        countLabel.text = "$selectedCategory: ${shown.size} ملف"
-        emptyView.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
-        emptyView.text = "لا توجد ملفات في «$selectedCategory» بعد.\nارفع ملفاتك من الصفحة الرئيسية أو عبر مشاركة."
+
+        emptyView.visibility = if (shownEntries.isEmpty()) View.VISIBLE else View.GONE
+        emptyView.text = if (currentFolderId.isNotEmpty() && folderMode) {
+            "هذا المجلد فارغ.\nاضغط مطوّلاً على أي ملف لنقله هنا، أو أنشئ مجلداً فرعياً بالضغط على (+ مجلد هنا)."
+        } else {
+            "لا توجد ملفات في «$selectedCategory» بعد.\nارفع ملفاتك من الصفحة الرئيسية أو عبر مشاركة."
+        }
 
         val isMedia = selectedCategory in listOf("الاستوديو", "الصور", "الفيديو")
         grid.numColumns = if (isMedia) 3 else 1
-        grid.adapter = object : ArrayAdapter<Item>(this, 0, shown) {
+        grid.adapter = object : ArrayAdapter<Entry>(this, 0, shownEntries) {
             override fun getView(i: Int, old: View?, parent: ViewGroup): View {
-                val item = shown[i]
-                val (bgCol, fgCol) = Item.badgeColorFor(item.category)
-                val card = LinearLayout(context).apply {
-                    orientation = if (isMedia) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    background = BrandUi.roundedCard(context, BrandUi.SURFACE, 14, 0xFFE3EEF8.toInt(), 1)
-                    elevation = BrandUi.dp(context, 1).toFloat()
-                    val p = BrandUi.dp(context, 8)
-                    setPadding(p, p, p, p)
+                return when (val entry = shownEntries[i]) {
+                    is Entry.FolderEntry -> renderFolderCard(entry.folder)
+                    is Entry.FileEntry -> renderFileCard(entry.item, isMedia)
                 }
-
-                if (item.thumb != null || item.category in listOf("الصور", "الفيديو")) {
-                    val image = ImageView(context).apply {
-                        scaleType = ImageView.ScaleType.CENTER_CROP
-                        setImageResource(R.drawable.brand_logo)
-                        background = BrandUi.roundedCard(context, BrandUi.ICE, 10)
-                        tag = item.id
-                    }
-                    item.thumb?.let { thumbnail(it, image) }
-                    if (isMedia) {
-                        card.addView(image, LinearLayout.LayoutParams(-1, BrandUi.dp(context, 105)))
-                        card.addView(BrandUi.vSpace(context, 6))
-                    } else {
-                        card.addView(image, LinearLayout.LayoutParams(BrandUi.dp(context, 52), BrandUi.dp(context, 52)))
-                        card.addView(BrandUi.hSpace(context, 12))
-                    }
-                } else {
-                    val iconBadge = TextView(context).apply {
-                        text = Item.iconFor(item.category)
-                        textSize = 24f
-                        gravity = Gravity.CENTER
-                        background = BrandUi.roundedCard(context, bgCol, 12)
-                    }
-                    if (isMedia) {
-                        card.addView(iconBadge, LinearLayout.LayoutParams(-1, BrandUi.dp(context, 105)))
-                        card.addView(BrandUi.vSpace(context, 6))
-                    } else {
-                        card.addView(iconBadge, LinearLayout.LayoutParams(BrandUi.dp(context, 52), BrandUi.dp(context, 52)))
-                        card.addView(BrandUi.hSpace(context, 12))
-                    }
-                }
-
-                val metaCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-                metaCol.addView(TextView(context).apply {
-                    text = item.name
-                    maxLines = if (isMedia) 1 else 2
-                    textSize = if (isMedia) 11.5f else 14f
-                    setTextColor(BrandUi.TEXT_DARK)
-                    typeface = Typeface.DEFAULT_BOLD
-                })
-                metaCol.addView(TextView(context).apply {
-                    val extTag = if (item.ext.isNotEmpty()) item.ext.uppercase() else "ملف"
-                    text = "${DateFormat.format("yyyy-MM-dd", item.date)}  •  ${Formatter.formatFileSize(context, item.size)}  •  $extTag"
-                    maxLines = 1
-                    textSize = if (isMedia) 9.5f else 11.5f
-                    setTextColor(BrandUi.TEXT_MUTED)
-                })
-                card.addView(metaCol, if (isMedia) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -2, 1f))
-
-                if (!isMedia) {
-                    card.addView(BrandUi.hSpace(context, 6))
-                    card.addView(BrandUi.statusBadge(context, item.category, bgCol, fgCol))
-                }
-                return card
             }
         }
+    }
+
+    private fun renderFolderCard(folder: Folder): View {
+        val subCount = FolderStore.countSubfoldersIn(this, folder.id)
+        val fileCount = FolderStore.countFilesIn(this, folder.id, all)
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = BrandUi.roundedCard(this@GalleryActivity, 0xFFEAF5FF.toInt(), 14, BrandUi.ICE_BORDER, 1)
+            val p = BrandUi.dp(this@GalleryActivity, 10)
+            setPadding(p, p, p, p)
+
+            addView(TextView(this@GalleryActivity).apply {
+                text = "📁"
+                textSize = 26f
+                gravity = Gravity.CENTER
+                background = BrandUi.roundedCard(this@GalleryActivity, Color.WHITE, 12)
+            }, LinearLayout.LayoutParams(BrandUi.dp(this@GalleryActivity, 50), BrandUi.dp(this@GalleryActivity, 50)))
+            addView(BrandUi.hSpace(this@GalleryActivity, 12))
+
+            val col = LinearLayout(this@GalleryActivity).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(TextView(this@GalleryActivity).apply {
+                text = folder.name
+                textSize = 15f
+                setTextColor(BrandUi.NAVY)
+                typeface = Typeface.DEFAULT_BOLD
+            })
+            col.addView(TextView(this@GalleryActivity).apply {
+                text = "$subCount مجلد فرعي  •  $fileCount ملف  (اضغط مطوّلاً للخيارات)"
+                textSize = 11.5f
+                setTextColor(BrandUi.TEXT_MUTED)
+            })
+            addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(TextView(this@GalleryActivity).apply {
+                text = "‹"
+                textSize = 22f
+                setTextColor(BrandUi.BLUE)
+                typeface = Typeface.DEFAULT_BOLD
+            })
+        }
+    }
+
+    private fun renderFileCard(item: Item, isMedia: Boolean): View {
+        val (bgCol, fgCol) = Item.badgeColorFor(item.category)
+        val card = LinearLayout(this).apply {
+            orientation = if (isMedia) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = BrandUi.roundedCard(this@GalleryActivity, BrandUi.SURFACE, 14, 0xFFE3EEF8.toInt(), 1)
+            elevation = BrandUi.dp(this@GalleryActivity, 1).toFloat()
+            val p = BrandUi.dp(this@GalleryActivity, 8)
+            setPadding(p, p, p, p)
+        }
+
+        if (item.thumb != null || item.category in listOf("الصور", "الفيديو")) {
+            val image = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setImageResource(R.drawable.brand_logo)
+                background = BrandUi.roundedCard(this@GalleryActivity, BrandUi.ICE, 10)
+                tag = item.id
+            }
+            item.thumb?.let { thumbnail(it, image) }
+            if (isMedia) {
+                card.addView(image, LinearLayout.LayoutParams(-1, BrandUi.dp(this, 105)))
+                card.addView(BrandUi.vSpace(this, 6))
+            } else {
+                card.addView(image, LinearLayout.LayoutParams(BrandUi.dp(this, 52), BrandUi.dp(this, 52)))
+                card.addView(BrandUi.hSpace(this, 12))
+            }
+        } else {
+            val iconBadge = TextView(this).apply {
+                text = Item.iconFor(item.category)
+                textSize = 24f
+                gravity = Gravity.CENTER
+                background = BrandUi.roundedCard(this@GalleryActivity, bgCol, 12)
+            }
+            if (isMedia) {
+                card.addView(iconBadge, LinearLayout.LayoutParams(-1, BrandUi.dp(this, 105)))
+                card.addView(BrandUi.vSpace(this, 6))
+            } else {
+                card.addView(iconBadge, LinearLayout.LayoutParams(BrandUi.dp(this, 52), BrandUi.dp(this, 52)))
+                card.addView(BrandUi.hSpace(this, 12))
+            }
+        }
+
+        val metaCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        metaCol.addView(TextView(this).apply {
+            text = item.name
+            maxLines = if (isMedia) 1 else 2
+            textSize = if (isMedia) 11.5f else 14f
+            setTextColor(BrandUi.TEXT_DARK)
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        metaCol.addView(TextView(this).apply {
+            val extTag = if (item.ext.isNotEmpty()) item.ext.uppercase() else "ملف"
+            text = "${DateFormat.format("yyyy-MM-dd", item.date)}  •  ${Formatter.formatFileSize(this@GalleryActivity, item.size)}  •  $extTag"
+            maxLines = 1
+            textSize = if (isMedia) 9.5f else 11.5f
+            setTextColor(BrandUi.TEXT_MUTED)
+        })
+        card.addView(metaCol, if (isMedia) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -2, 1f))
+
+        if (!isMedia) {
+            card.addView(BrandUi.hSpace(this, 6))
+            card.addView(BrandUi.statusBadge(this, item.category, bgCol, fgCol))
+        }
+        return card
+    }
+
+    private fun showCreateFolderDialog(parentId: String) {
+        val input = EditText(this).apply {
+            hint = "اسم المجلد..."
+            background = BrandUi.roundedCard(this@GalleryActivity, 0xFFF4F9FF.toInt(), 12, BrandUi.ICE_BORDER, 1)
+            setPadding(
+                BrandUi.dp(this@GalleryActivity, 14), BrandUi.dp(this@GalleryActivity, 12),
+                BrandUi.dp(this@GalleryActivity, 14), BrandUi.dp(this@GalleryActivity, 12)
+            )
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = I18n.layoutDir(this@GalleryActivity)
+            setPadding(
+                BrandUi.dp(this@GalleryActivity, 18), BrandUi.dp(this@GalleryActivity, 12),
+                BrandUi.dp(this@GalleryActivity, 18), BrandUi.dp(this@GalleryActivity, 4)
+            )
+            addView(TextView(this@GalleryActivity).apply {
+                text = "سيتم إنشاء المجلد داخل: ${FolderStore.pathString(this@GalleryActivity, parentId)}"
+                textSize = 12.5f
+                setTextColor(BrandUi.TEXT_MUTED)
+            })
+            addView(BrandUi.vSpace(this@GalleryActivity, 8))
+            addView(input, LinearLayout.LayoutParams(-1, -2))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("📁 إنشاء مجلد جديد")
+            .setView(box)
+            .setPositiveButton("إنشاء") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isNotEmpty()) {
+                    FolderStore.create(this, name, parentId)
+                    refresh()
+                    Toast.makeText(this, "تم إنشاء مجلد «$name»", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun showFolderMenu(folder: Folder) {
+        val options = arrayOf(
+            "فتح المجلد",
+            "إنشاء مجلد فرعي داخله",
+            "إعادة تسمية المجلد",
+            "حذف المجلد (تبقى الملفات محفوظة)"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("📁 ${folder.name}")
+            .setItems(options) { _, idx ->
+                when (idx) {
+                    0 -> {
+                        currentFolderId = folder.id
+                        refresh()
+                    }
+                    1 -> showCreateFolderDialog(folder.id)
+                    2 -> showRenameFolderDialog(folder)
+                    3 -> AlertDialog.Builder(this)
+                        .setTitle("حذف «${folder.name}»؟")
+                        .setMessage("سيُحذف المجلد والمجلدات الفرعية فقط، وستبقى ملفاتك محفوظة بأمان.")
+                        .setPositiveButton("حذف") { _, _ ->
+                            FolderStore.delete(this, folder.id)
+                            refresh()
+                        }
+                        .setNegativeButton("إلغاء", null)
+                        .show()
+                }
+            }
+            .show()
+    }
+
+    private fun showRenameFolderDialog(folder: Folder) {
+        val input = EditText(this).apply {
+            setText(folder.name)
+            background = BrandUi.roundedCard(this@GalleryActivity, 0xFFF4F9FF.toInt(), 12, BrandUi.ICE_BORDER, 1)
+            setPadding(
+                BrandUi.dp(this@GalleryActivity, 14), BrandUi.dp(this@GalleryActivity, 12),
+                BrandUi.dp(this@GalleryActivity, 14), BrandUi.dp(this@GalleryActivity, 12)
+            )
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(
+                BrandUi.dp(this@GalleryActivity, 18), BrandUi.dp(this@GalleryActivity, 12),
+                BrandUi.dp(this@GalleryActivity, 18), BrandUi.dp(this@GalleryActivity, 4)
+            )
+            addView(input, LinearLayout.LayoutParams(-1, -2))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("إعادة تسمية المجلد")
+            .setView(box)
+            .setPositiveButton("حفظ") { _, _ ->
+                FolderStore.rename(this, folder.id, input.text.toString())
+                refresh()
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun showFileMenu(item: Item) {
+        val options = arrayOf(
+            "فتح الملف",
+            "نقل إلى مجلد...",
+            "✨ قراءة وتلخيص بـ Gemini",
+            "💬 سؤال Gemini عن هذا الملف"
+        )
+        AlertDialog.Builder(this)
+            .setTitle(item.name)
+            .setItems(options) { _, idx ->
+                when (idx) {
+                    0 -> open(item)
+                    1 -> showMoveFileDialog(item)
+                    2 -> AiDialogs.showAskFileDialog(this, item, "اقرأ هذا الملف ولخّص أهم ما فيه بنقاط واضحة.")
+                    3 -> AiDialogs.showAskFileDialog(this, item)
+                }
+            }
+            .show()
+    }
+
+    private fun showMoveFileDialog(item: Item) {
+        val folders = FolderStore.listAll(this)
+        val labels = mutableListOf("📂 الرئيسية", "➕ إنشاء مجلد جديد هنا...")
+        val ids = mutableListOf("", "__NEW__")
+        for (f in folders) {
+            labels.add("📁 " + FolderStore.pathString(this, f.id))
+            ids.add(f.id)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("نقل «${item.name}» إلى:")
+            .setItems(labels.toTypedArray()) { _, idx ->
+                val target = ids[idx]
+                if (target == "__NEW__") {
+                    showCreateFolderDialog(currentFolderId)
+                } else {
+                    FolderStore.moveFile(this, item.id, target)
+                    Toast.makeText(this, "تم نقل الملف بنجاح", Toast.LENGTH_SHORT).show()
+                    refresh()
+                }
+            }
+            .show()
     }
 
     private fun thumbnail(file: TdApi.File, view: ImageView) {
