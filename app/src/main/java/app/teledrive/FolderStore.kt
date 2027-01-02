@@ -172,4 +172,22 @@ object FolderStore {
         }
         return parent
     }
+
+    private const val KEY_NAMES = "file_names_json"
+
+    fun displayNameOf(ctx: Context, item: Item): String {
+        val raw = prefs(ctx).getString(KEY_NAMES, "{}") ?: "{}"
+        return runCatching {
+            val v = JSONObject(raw).optString(item.id, "").trim()
+            v.ifEmpty { item.name }
+        }.getOrDefault(item.name)
+    }
+
+    fun renameFileDisplay(ctx: Context, itemId: String, newName: String) {
+        val clean = newName.trim()
+        val raw = prefs(ctx).getString(KEY_NAMES, "{}") ?: "{}"
+        val obj = runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+        if (clean.isEmpty()) obj.remove(itemId) else obj.put(itemId, clean)
+        prefs(ctx).edit().putString(KEY_NAMES, obj.toString()).commit()
+    }
 }

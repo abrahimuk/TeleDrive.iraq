@@ -4,91 +4,124 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
 object UpdateChecker {
     private const val API_URL = "https://api.github.com/repos/abrahimuk/TeleDrive.iraq/releases/latest"
+    // عند تفعيلها، أي إصدار أقدم من أحدث إصدار على GitHub Releases يظهر له تحديث إجباري
+    private const val FORCE_UPDATE_FOR_OLDER = true
+    private val main = Handler(Looper.getMainLooper())
+    @Volatile private var checkedThisSession = false
 
-    fun check(activity: Activity) {
+    fun check(act: Activity, manual: Boolean = false) {
+        if (!manual && checkedThisSession) return
+        checkedThisSession = true
+
         Thread {
             try {
                 val conn = (URL(API_URL).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
-                    connectTimeout = 8000
-                    readTimeout = 8000
+                    connectTimeout = 10000
+                    readTimeout = 15000
                     setRequestProperty("Accept", "application/vnd.github+json")
                     setRequestProperty("User-Agent", "TeleDrive-Android")
                 }
-                if (conn.responseCode != 200) return@Thread
-                val body = conn.inputStream.bufferedReader().use { it.readText() }
-                conn.disconnect()
+                if (conn.responseCode !in 200..299) {
+                    if (manual) main.post { showManualMsg(act, "تعذّر فحص التحديثات حالياً (${conn.responseCode})") }
+                    return@Thread
+                }
+                val raw = conn.inputStream.bufferedReader().use { it.readText() }
+                val json = JSONObject(raw)
+                val tag = json.optString("tag_name", "").trim()
+                val latest = tag.removePrefix("v").removePrefix("V").trim()
+                val current = runCatching {
+                    act.packageManager.getPackageInfo(act.packageName, 0).versionName.orEmpty()
+                }.getOrDefault("0.0.0").removePrefix("v").removePrefix("V").trim()
 
-                val json = JSONObject(body)
-                val latestTag = json.optString("tag_name", "").trim()
-                val notes = json.optString("body", "").trim()
-                var downloadUrl = json.optString("html_url", "https://github.com/abrahimuk/TeleDrive.iraq/releases")
+                if (latest.isEmpty() || !isNewer(latest, current)) {
+                    if (manual) main.post { showManualMsg(act, "أنت تستخدم أحدث إصدار ($current) ✅") }
+                    return@Thread
+                }
 
-                // البحث عن رابط تحميل ملف APK مباشرةً إن وجد
+                val body = json.optString("body", "").trim()
+                val title = json.optString("name", "").trim()
+                val htmlUrl = json.optString("html_url", "https://github.com/abrahimuk/TeleDrive.iraq/releases/latest")
+                var downloadUrl = htmlUrl
                 val assets = json.optJSONArray("assets")
                 if (assets != null) {
                     for (i in 0 until assets.length()) {
                         val a = assets.getJSONObject(i)
-                        val name = a.optString("name", "")
-                        if (name.endsWith(".apk", ignoreCase = true)) {
-                            downloadUrl = a.optString("browser_download_url", downloadUrl)
+                        val name = a.optString("name", "").lowercase()
+                        if (name.endsWith(".apk")) {
+                            downloadUrl = a.optString("browser_download_url", htmlUrl)
                             break
                         }
                     }
                 }
 
-                val currentVer = activity.packageManager
-                    .getPackageInfo(activity.packageName, 0).versionName ?: "0.0.0"
+                val hasForceTag = body.contains("[MANDATORY]", true) ||
+                    body.contains("[إجباري]") ||
+                    body.contains("[اجباري]") ||
+                    title.contains("[MANDATORY]", true) ||
+                    title.contains("[إجباري]")
+                val mandatory = FORCE_UPDATE_FOR_OLDER || hasForceTag
 
-                if (isNewer(latestTag, currentVer)) {
-                    activity.runOnUiThread {
-                        if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-                        val msg = buildString {
-                            append("الإصدار الحالي: $currentVer\n")
-                            append("الإصدار الجديد: $latestTag\n")
-                            if (notes.isNotEmpty()) {
-                                append("\nالجديد في هذا التحديث:\n")
-                                append(notes.take(400))
+                main.post {
+                    if (act.isFinishing || act.isDestroyed) return@post
+                    val msg = buildString {
+                        append("يتوفر إصدار جديد من Tele Drive: $latest\n")
+                        append("إصدارك الحالي: $current\n")
+                        if (mandatory) append("\n⚠️ هذا التحديث إجباري للاستمرار في استخدام التطبيق.\n")
+                        if (body.isNotEmpty()) append("\nالجديد في التحديث:\n$body")
+                    }
+                    val builder = AlertDialog.Builder(act)
+                        .setTitle(if (mandatory) "تحديث إجباري $latest" else "تحديث جديد $latest")
+                        .setMessage(msg)
+                        .setCancelable(!mandatory)
+                        .setPositiveButton("تحميل التحديث") { _, _ ->
+                            runCatching {
+                                act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)))
+                            }
+                            if (mandatory) {
+                                // أبقِ التطبيق مقفلاً حتى يثبّت المستخدم التحديث
+                                main.postDelayed({ if (!act.isFinishing) act.finishAffinity() }, 600)
                             }
                         }
-                        AlertDialog.Builder(activity)
-                            .setTitle("تحديث جديد متوفر")
-                            .setMessage(msg)
-                            .setPositiveButton("تحديث الآن") { _, _ ->
-                                runCatching {
-                                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)))
-                                }
-                            }
-                            .setNegativeButton("لاحقاً", null)
-                            .show()
+                    if (!mandatory) {
+                        builder.setNegativeButton("لاحقاً", null)
+                    } else {
+                        builder.setNegativeButton("إغلاق التطبيق") { _, _ -> act.finishAffinity() }
                     }
+                    builder.show()
                 }
-            } catch (_: Exception) {
-                // تجاهل أخطاء الشبكة بصمت حتى لا يزعج المستخدم
+            } catch (e: Exception) {
+                if (manual) main.post { showManualMsg(act, "تعذّر الاتصال بـ GitHub: ${e.message}") }
             }
         }.start()
     }
 
-    private fun parseVersion(raw: String): List<Int> {
-        val clean = raw.removePrefix("v").removePrefix("V").substringBefore("-")
-        return clean.split(".").mapNotNull { it.toIntOrNull() }
-    }
-
-    private fun isNewer(remote: String, local: String): Boolean {
-        val r = parseVersion(remote)
-        val l = parseVersion(local)
-        val max = maxOf(r.size, l.size)
+    private fun isNewer(latest: String, current: String): Boolean {
+        val lParts = latest.split(".").map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
+        val cParts = current.split(".").map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
+        val max = maxOf(lParts.size, cParts.size)
         for (i in 0 until max) {
-            val rv = r.getOrElse(i) { 0 }
-            val lv = l.getOrElse(i) { 0 }
-            if (rv != lv) return rv > lv
+            val l = lParts.getOrElse(i) { 0 }
+            val c = cParts.getOrElse(i) { 0 }
+            if (l != c) return l > c
         }
         return false
+    }
+
+    private fun showManualMsg(act: Activity, msg: String) {
+        if (act.isFinishing || act.isDestroyed) return
+        AlertDialog.Builder(act)
+            .setTitle("فحص التحديثات")
+            .setMessage(msg)
+            .setPositiveButton("حسناً", null)
+            .show()
     }
 }

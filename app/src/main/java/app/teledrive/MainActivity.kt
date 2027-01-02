@@ -311,6 +311,23 @@ class MainActivity : Activity() {
         body.addView(BrandUi.vSpace(this, 16))
 
         // زر تغيير مفاتيح API أسفل الشاشة
+        // زر مدير الملفات المحلي ومجلد teledrive للمزامنة التلقائية
+        body.addView(BrandUi.secondaryButton(this, "📂  مدير الملفات المحلي (ومجلد teledrive)").apply {
+            setOnClickListener { startActivity(Intent(this@MainActivity, LocalFilesActivity::class.java)) }
+        }, LinearLayout.LayoutParams(-1, -2))
+        body.addView(BrandUi.vSpace(this, 10))
+
+        // زر تنظيف التخزين المؤقت يدوياً (التنظيف التلقائي لكل ما هو أقدم من يومين مفعّل)
+        body.addView(BrandUi.outlineButton(this, "🧹  تنظيف التخزين المؤقت (تلقائي كل يومين)").apply {
+            setOnClickListener {
+                CacheCleaner.cleanOldCache(this@MainActivity, 0L) { freed, count ->
+                    val sz = Formatter.formatFileSize(this@MainActivity, freed)
+                    Toast.makeText(this@MainActivity, "تم تنظيف $count ملف مؤقت ($sz)", Toast.LENGTH_LONG).show()
+                }
+            }
+        }, LinearLayout.LayoutParams(-1, -2))
+        body.addView(BrandUi.vSpace(this, 10))
+
         // زر مساعد الذكاء الاصطناعي (Gemini API)
         body.addView(BrandUi.secondaryButton(this, "✨  مساعد الذكاء الاصطناعي (Gemini API)").apply {
             setOnClickListener { AiDialogs.showHub(this@MainActivity, { emptyList() }) }
@@ -379,10 +396,14 @@ class MainActivity : Activity() {
         setContentView(root)
 
         Tg.start(this)
+        CacheCleaner.cleanOldCache(this)
+        UpdateChecker.check(this)
+        if (LocalSyncWatcher.hasStoragePermission(this)) {
+            LocalSyncWatcher.ensureTeledriveDir()
+        }
         if (Build.VERSION.SDK_INT >= 33)
             requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
         handleShareIntent(intent)
-        UpdateChecker.check(this)
     }
 
     override fun onNewIntent(intent: Intent) {
