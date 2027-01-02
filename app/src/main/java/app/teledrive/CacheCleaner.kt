@@ -57,7 +57,7 @@ object CacheCleaner {
                             ttl,
                             0,
                             0,
-                            LongArray(0),
+                            emptyArray<TdApi.FileType>(),
                             LongArray(0),
                             LongArray(0),
                             false,
